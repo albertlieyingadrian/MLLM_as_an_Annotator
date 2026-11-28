@@ -1,0 +1,206 @@
+# Qwen3-VL-8B student and MLLM annotator (LoRA), Teacher-Answer gate with 4 of 4 answers. The self-teacher runs on the
+# annotator workers (self_teacher.remote) and the student uses 8-bit AdamW. 4 student GPUs + 4 annotator GPUs (48 GB
+# each): bash scripts/train_8b.sh
+seed: 20261024
+model:
+  path: Qwen/Qwen3-VL-8B-Instruct
+  revision: 0c351dd01ed87e9c1b53cbc748cba10e6187ff3b
+  dtype: bfloat16
+  attn_implementation: flash_attention_2
+data:
+  videos: data/videos.jsonl
+  schedule: data/schedule.jsonl
+frames:
+  n_student: 32
+  max_pixels_per_frame: 262144
+  size_factor: 32
+  processor_size:
+    shortest_edge: 4096
+    longest_edge: 25165824
+annotator:
+  group_size: 4
+  n_choices: 4
+  oversample: 12
+  max_rounds: 2
+  min_parsed: 2
+  sampling:
+    temperature: 1.0
+    top_p: 0.95
+    top_k: 0
+    max_new_tokens: 512
+  p_min_chars: 20
+  prompt:
+    mcq: |-
+      Watch the video and write one multiple-choice question about it for a video-understanding test, followed by its answer, a short description of what in the video shows the answer, and one sentence on how it shows the answer. The video is {duration} long; each frame is shown with its timestamp.
+      {guide}
+      The {n} choices must include exactly one correct choice; the others are plausible, similar in length and style, and about things that could happen in this kind of video.
+      Write exactly these five lines and nothing else. Do not write any reasoning, preface, heading, or explanation before or after them:
+      Q: <question>
+      C: {choices}
+      A: <the correct choice, copied exactly>
+      P: <two or three sentences on what can be seen in the parts that matter>
+      R: <one sentence on how this shows the answer>
+      {p_rule}
+    numeric: |-
+      Watch the video and write one question about it whose answer is a single number (for example, how many times an action is repeated), followed by its answer, a short description of what in the video shows the answer, and one sentence on how it shows the answer. The video is {duration} long; each frame is shown with its timestamp.
+      {guide}
+      Write exactly these four lines and nothing else. Do not write any reasoning, preface, heading, or explanation before or after them:
+      Q: <question>
+      A: <the number, digits only>
+      P: <two or three sentences on what can be seen in the parts that matter>
+      R: <one sentence on how this shows the answer>
+      {p_rule}
+    choice: <choice {i}>
+    choice_sep: ' | '
+    guide: |-
+      {intro}
+      {types}
+      Good questions:
+      - cannot be answered from a single frame or from common sense alone;
+      - have exactly one correct answer that is clearly visible in the video;
+      - use only what is clearly visible: do not invent objects, people, or events;
+      - do not put the answer, or words from it, into the question.
+      P describes, in two or three sentences, who is in the video and what they do in the parts that show the answer, without saying which choice is correct; R then says in one sentence how this shows the answer.
+    intro: 'Ask one question of one of these types, whichever this video supports best:'
+    intro_assigned: 'Ask one question of this type:'
+    types:
+      Interaction: what a person does with an object, or which object they use while doing something.
+      Sequence: what happens before or after an action, or the order of several actions.
+      Prediction: what a person will do next, given what has happened so far.
+      Feasibility: what a person can or cannot do next with the objects and space around them.
+      Task completion: whether a person manages to do what they are trying to do, or which step fails and why.
+      Social relations: how the people are related to each other and how they treat each other.
+      Intention and motive: why a person does something, or what they are trying to achieve.
+      Cause and effect: which earlier event causes a later one.
+      Timeline: when in the video something happens, or the order in which events, people, objects or written characters appear.
+      Hidden clues: small details (objects, gestures, expressions, text on screen) that reveal what is really going on.
+      Unusual events: something physically impossible, unexpected or out of place, and what exactly it is.
+      Main point: what the video as a whole is about.
+      Counting: how many times an action is repeated, or how many objects or people move or appear.
+      Movement: the direction or path of a moving object or person, which moving object has a given color or shape, or which way the camera moves or turns.
+      Speed: which of several moving objects or people moves faster or slower, or whether something speeds up or slows down.
+      Spatial relation: where an object or person is relative to another (left or right, in front or behind, on, in or under) before or after something happens.
+      State change: how an object, a person or the place changes from the start to the end.
+      Fine-grained action: which of several similar actions or poses is shown, or whether an action or its opposite is done.
+      Object tracking: where an object ends up after it is moved, hidden, swapped or shuffled.
+      State tracking: keeping track of something that changes many times, such as each player's score, which items have been added or removed, or an object's position after each move.
+      Counterfactual: what would have happened if one event in the video had gone differently.
+    source_types:
+      charades:
+      - Interaction
+      - Sequence
+      - Prediction
+      - Feasibility
+      - Timeline
+      - Counting
+      - Spatial relation
+      - State change
+      - Fine-grained action
+      nextqa:
+      - Sequence
+      - Prediction
+      - Intention and motive
+      - Cause and effect
+      - Counting
+      - Movement
+      - Speed
+      - Spatial relation
+      perception_test:
+      - Sequence
+      - Prediction
+      - Task completion
+      - Cause and effect
+      - Counting
+      - Movement
+      - Spatial relation
+      - State change
+      - Fine-grained action
+      - Object tracking
+      - State tracking
+      - Counterfactual
+      video_holmes:
+      - Social relations
+      - Intention and motive
+      - Cause and effect
+      - Timeline
+      - Hidden clues
+      - Unusual events
+      - Main point
+    p_rule: |-
+      Rules for P and R, all of which must hold:
+      - P: describe only what can be seen; do not copy the wording of a choice and do not say which choice is correct;
+      - R: one sentence on how what P describes shows the answer;
+      - keep each on one line.
+      Example of the P and R lines:
+      P: A man in a grey coat sits at a desk in an office. He picks up a phone, looks around and puts it into a drawer.
+      R: So he is hiding the phone.
+self_teacher:
+  note: 'Notes from another viewer: {p}.'
+  remote: true
+gate:
+  samples: 4
+  threshold: 1.0
+  sampling:
+    temperature: 1.0
+    top_p: 1.0
+    top_k: 0
+    max_new_tokens: 1024
+student:
+  prompt:
+    mcq: Answer with the option's letter from the given choices.
+    numeric: Answer with a single number.
+    instruction: Provide your thinking process between the <think> and </think> tags, and then give your final answer between the <answer> and </answer> tags.
+  rollouts: 8
+  sampling:
+    temperature: 1.1
+    top_p: 0.95
+    top_k: 20
+    max_new_tokens: 1024
+  unlikelihood:
+    weight: 1.0
+    ngram: 4
+grpo:
+  clip_eps: 0.2
+  kl_coef: 0.04
+  adv_eps: 0.0001
+  adv_invalid: -1.0
+  adv_rejected: 0.0
+train:
+  steps: 50
+  lr_student: 1.0e-05
+  lr_student_floor: 0.01
+  lr_annotator: 5.0e-06
+  weight_decay: 0.0
+  max_grad_norm:
+    student: 1.0
+    annotator: 1.0
+  gradient_checkpointing: true
+  max_generate_rows: 8              # at most this many sequences per generate call
+  save_every: 10
+  export_every: 10
+  optimizer: adamw8bit
+  zero_overlap_comm: false
+annotator_model:
+  path: Qwen/Qwen3-VL-8B-Instruct
+  revision: 0c351dd01ed87e9c1b53cbc748cba10e6187ff3b
+  dtype: bfloat16
+  attn_implementation: sdpa
+  enable_thinking: false
+  gpus_per_worker: 2
+  ranks_per_worker: 2
+  max_memory_per_gpu: 44GiB
+  port_base: 29690
+  gen_chunk: 12
+  frames: 64
+  lora:
+    r: 16
+    alpha: 32
+    dropout: 0.0
+    targets:
+    - q_proj
+    - k_proj
+    - v_proj
+    - o_proj
+    - gate_proj
+    - up_proj
+    - down_proj
