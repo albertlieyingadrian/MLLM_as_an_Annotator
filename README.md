@@ -12,16 +12,21 @@
 <br/>
 
 <p align="center">
-  <a href="https://arxiv.org/abs/XXXX.XXXXX">
-    <img src="https://img.shields.io/badge/arXiv%20paper-XXXX.XXXXX-b31b1b.svg">
-  </a>
+  <a href="https://arxiv.org/abs/2611.40814"><img src="https://img.shields.io/badge/arXiv%20paper-2611.40814-b31b1b.svg"></a>
+  <a href="https://tom919654.github.io/MLLM_as_an_Annotator/"><img src="https://img.shields.io/badge/Project-Page-6E56CF.svg"></a>
 </p>
 
-This repository is the official PyTorch code of the paper [MLLM-as-an-Annotator: Online Video Annotation for On-Policy Self Distillation](https://arxiv.org/abs/XXXX.XXXXX).
+This repository is the official PyTorch code of the paper [MLLM-as-an-Annotator: Online Video Annotation for On-Policy Self Distillation](https://arxiv.org/abs/2611.40814).
+
+<p align="center">
+  <a href="https://tom919654.github.io/MLLM_as_an_Annotator/"><img src="assets/demo.gif" width="100%"></a>
+</p>
+<p align="center">▶ Full demo video on the <a href="https://tom919654.github.io/MLLM_as_an_Annotator/">project page</a></p>
 
 ## News & Updates
-  - [ ] 🤗 Model checkpoints (Qwen3-VL-4B / 8B) will be released.
-  - [ ] 📝 Our paper will be available on [arXiv](https://arxiv.org/abs/XXXX.XXXXX).
+  - [ ] 🤗 The Qwen3-VL-8B checkpoint will be released.
+  - [x] **[2026/12/01]** 📝 Our paper is available on [arXiv](https://arxiv.org/abs/2611.40814).
+  - [x] **[2026/11/30]** 🤗 The Qwen3-VL-4B checkpoint is released on [Hugging Face](https://huggingface.co/tom919/MLLM-as-an-Annotator-Qwen3-VL-4B).
   - [x] **[2026/11/26]** 🧑‍💻 Our code is released!
 
 ## MLLM-as-an-Annotator
@@ -42,6 +47,36 @@ closed loop:
   - **Online annotator.** The annotator is trained with GRPO on the learnability reward `4r(1 - r)`, where `r` is the
     share of the student's rollouts that match the pseudo-answer, so it keeps asking questions the current student
     answers correctly only some of the time.
+
+## Checkpoints
+
+| Student | Base model | Checkpoint |
+|:--|:--|:--|
+| Qwen3-VL-4B | [Qwen/Qwen3-VL-4B-Instruct](https://huggingface.co/Qwen/Qwen3-VL-4B-Instruct) | [🤗 tom919/MLLM-as-an-Annotator-Qwen3-VL-4B](https://huggingface.co/tom919/MLLM-as-an-Annotator-Qwen3-VL-4B) |
+| Qwen3-VL-8B | [Qwen/Qwen3-VL-8B-Instruct](https://huggingface.co/Qwen/Qwen3-VL-8B-Instruct) | coming soon |
+
+The checkpoint loads like Qwen3-VL-4B-Instruct with 🤗 Transformers (`transformers>=4.57`):
+
+```python
+from transformers import AutoModelForImageTextToText, AutoProcessor
+
+model_id = "tom919/MLLM-as-an-Annotator-Qwen3-VL-4B"
+model = AutoModelForImageTextToText.from_pretrained(model_id, dtype="auto", device_map="auto")
+processor = AutoProcessor.from_pretrained(model_id)
+messages = [{"role": "user", "content": [
+    {"type": "video", "video": "video.mp4"},
+    {"type": "text", "text": "Describe this video."}]}]
+inputs = processor.apply_chat_template(messages, tokenize=True, add_generation_prompt=True,
+                                       return_dict=True, return_tensors="pt").to(model.device)
+out = model.generate(**inputs, max_new_tokens=512)
+print(processor.batch_decode(out[:, inputs["input_ids"].shape[1]:], skip_special_tokens=True)[0])
+```
+
+To evaluate it on the 10 benchmarks ([3. Evaluation](#3-evaluation)), download it and pass the directory to `scripts/eval.sh`:
+```bash
+.venv-eval/bin/hf download tom919/MLLM-as-an-Annotator-Qwen3-VL-4B --local-dir checkpoints/qwen3vl_4b
+LMUData=/path/to/LMUData GPUS=0,1,2,3 bash scripts/eval.sh checkpoints/qwen3vl_4b qwen3vl_4b_release
+```
 
 ## 1. Environment setting and Dataset Preparation
 
@@ -171,9 +206,9 @@ NExT-QA, Perception Test and Video-Holmes. We sincerely appreciate the following
       title={MLLM-as-an-Annotator: Online Video Annotation for On-Policy Self Distillation},
       author={Jiwook Kim and Jinwoo Lee and Byunghyun Jeon and Hyunjung Shim},
       year={2026},
-      eprint={XXXX.XXXXX},
+      eprint={2611.40814},
       archivePrefix={arXiv},
       primaryClass={cs.CV},
-      url={https://arxiv.org/abs/XXXX.XXXXX},
+      url={https://arxiv.org/abs/2611.40814},
 }
 ```
